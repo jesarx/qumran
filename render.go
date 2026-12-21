@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"log/slog"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -73,6 +74,10 @@ var templateFuncs = template.FuncMap{
 	"compactDate": compactDate,
 	"longDate":    longDate,
 	"deref":       deref,
+	// helpers numéricos para SVG
+	"f1":   func(v float64) string { return strconv.FormatFloat(v, 'f', 1, 64) },
+	"fadd": func(a, b float64) float64 { return a + b },
+	"fsub": func(a, b float64) float64 { return a - b },
 	// dict builds a map for passing several values to a sub-template.
 	"dict": func(pairs ...any) (map[string]any, error) {
 		if len(pairs)%2 != 0 {
@@ -121,6 +126,7 @@ type templateData struct {
 
 	Error      *ErrorPageData
 	Home       *HomeData
+	Stats      *DateStats
 	Books      *BooksPageData
 	BookDetail *BookDetailPage
 	SimpleList *SimpleListPageData

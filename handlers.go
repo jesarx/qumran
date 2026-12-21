@@ -50,7 +50,12 @@ func (app *application) dashboardHandler(w http.ResponseWriter, r *http.Request)
 		app.serverError(w, r, err)
 		return
 	}
-	app.render(w, r, http.StatusOK, "dashboard", templateData{Home: data})
+	stats, err := app.buildDateStats(r.Context())
+	if err != nil {
+		app.serverError(w, r, err)
+		return
+	}
+	app.render(w, r, http.StatusOK, "dashboard", templateData{Home: data, Stats: stats})
 }
 
 func (app *application) buildHomeData(r *http.Request) (*HomeData, error) {

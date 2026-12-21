@@ -1,4 +1,4 @@
-// JS del formulario de libro: búsqueda por ISBN (Google Books vía el
+// JS del formulario de libro: búsqueda por ISBN (Open Library vía el
 // servidor), hints de "se creará nuevo autor/editorial" y escáner de
 // códigos de barras (zxing vendoreado, carga perezosa).
 (function () {
@@ -11,70 +11,108 @@
     if (v !== isbnInput.value) isbnInput.value = v;
   });
 
-  // --- Búsqueda por ISBN -----------------------------------------------------
-  function parseAuthorName(fullName) {
-    var parts = fullName.trim().split(' ');
-    if (parts.length === 1) return { first: '', last: parts[0] };
-    return { first: parts.slice(0, -1).join(' '), last: parts[parts.length - 1] };
+  // --- Búsqueda por ISBN (Open Library vía el servidor) -----------------------
+  var statusBox = document.getElementById('isbn-status');
+  var STATUS_STYLES = {
+    info: 'border-border bg-muted/50 text-muted-foreground',
+    ok: 'border-green-600/40 bg-green-500/10 text-green-700 dark:text-green-400',
+    warn: 'border-yellow-500/40 bg-yellow-500/10 text-yellow-700 dark:text-yellow-300',
+    error: 'border-red-500/40 bg-red-500/10 text-red-700 dark:text-red-300'
+  };
+  function showStatus(kind, node) {
+    if (!statusBox) return;
+    statusBox.className = 'rounded-md border px-3 py-2 text-sm ' + STATUS_STYLES[kind];
+    statusBox.replaceChildren(node);
   }
+  function text(s) { return document.createTextNode(s); }
 
   function setValue(id, value) {
     var el = document.getElementById(id);
     if (el && value) { el.value = value; el.dispatchEvent(new Event('input')); }
   }
+  function setAuthor(n, a) {
+    // nombre primero: el listener del apellido recalcula el hint con ambos
+    var first = document.getElementById('author' + n + 'FirstName');
+    if (first) first.value = a.first || '';
+    setValue('author' + n + 'LastName', a.last);
+  }
 
   var searchBtn = document.getElementById('search-isbn');
-  if (searchBtn) {
-    var searchLabel = searchBtn.innerHTML;
-    searchBtn.addEventListener('click', function () {
-      var isbn = isbnInput.value.replace(/\D/g, '');
-      if (isbn.length !== 10 && isbn.length !== 13) {
-        alert('Por favor ingresa un ISBN válido (10 o 13 dígitos)');
-        return;
-      }
-      searchBtn.disabled = true;
-      searchBtn.textContent = 'Buscando...';
-      fetch('/dashboard/api/isbn?isbn=' + encodeURIComponent(isbn), { headers: { 'Accept': 'application/json' } })
-        .then(function (r) { return r.json(); })
-        .then(function (data) {
-          if (!data.found) {
-            alert('No se encontró información para este ISBN');
-            return;
+  function runSearch() {
+    var isbn = isbnInput.value.replace(/\D/g, '');
+    if (isbn.length !== 10 && isbn.length !== 13) {
+      showStatus('error', text('Ingresa un ISBN válido (10 o 13 dígitos).'));
+      return;
+    }
+    var label = searchBtn.innerHTML;
+    searchBtn.disabled = true;
+    searchBtn.textContent = 'Buscando...';
+    showStatus('info', text('Buscando en tu biblioteca y en Open Library…'));
+    fetch('/dashboard/api/isbn?isbn=' + encodeURIComponent(isbn), { headers: { 'Accept': 'application/json' } })
+      .then(function (r) { return r.json(); })
+      .then(function (data) {
+        if (!data.found) {
+          showStatus('warn', text('No se encontró información para este ISBN. Puedes llenar los datos a mano.'));
+          return;
+        }
+        if (data.exists) {
+          var frag = document.createDocumentFragment();
+          frag.append(text('Este libro ya está en tu biblioteca: '));
+          var a = document.createElement('a');
+          a.href = '/books/' + data.bookId;
+          a.className = 'underline font-medium';
+          a.textContent = data.title;
+          frag.append(a);
+          showStatus('warn', frag);
+          return;
+        }
+
+        setValue('title', data.title);
+        var authors = data.authors || [];
+        if (authors.length > 0) setAuthor(1, authors[0]);
+        if (data.publisher) setValue('publisherName', data.publisher);
+
+        // Categoría por subject (solo si no se eligió ya una)
+        var select = document.getElementById('categoryId');
+        if (select && !select.value && data.subjects && data.subjects.length) {
+          var subjects = data.subjects.join(' | ').toLowerCase();
+          for (var i = 0; i < select.options.length; i++) {
+            var opt = select.options[i];
+            if (opt.value && subjects.indexOf(opt.text.toLowerCase()) !== -1) { select.value = opt.value; break; }
           }
-          setValue('title', data.title);
-          if (data.authors && data.authors.length > 0) {
-            var a1 = parseAuthorName(data.authors[0]);
-            setValue('author1LastName', a1.last);
-            setValue('author1FirstName', a1.first);
-            if (data.authors.length > 1) {
-              var a2 = parseAuthorName(data.authors[1]);
-              setValue('author2LastName', a2.last);
-              setValue('author2FirstName', a2.first);
-            }
-          }
-          if (data.publisher) setValue('publisherName', data.publisher);
-          // Intentar match de categoría por subject (igual que la versión React)
-          if (data.subjects && data.subjects.length > 0) {
-            var subject = data.subjects[0].toLowerCase();
-            var select = document.getElementById('categoryId');
-            if (select) {
-              for (var i = 0; i < select.options.length; i++) {
-                var opt = select.options[i];
-                if (opt.value && subject.indexOf(opt.text.toLowerCase()) !== -1) {
-                  select.value = opt.value;
-                  break;
-                }
-              }
-            }
-          }
-        })
-        .catch(function () { alert('Error al buscar el ISBN. Por favor intenta de nuevo.'); })
-        .finally(function () {
-          searchBtn.disabled = false;
-          searchBtn.innerHTML = searchLabel;
-        });
-    });
+        }
+
+        // Mensaje + otros nombres del registro (pueden ser coautores, pero
+        // también traductores o editores): se ofrecen, no se imponen.
+        var frag2 = document.createDocumentFragment();
+        frag2.append(text('Datos encontrados en ' + (data.source || 'Open Library') + '. Revisa antes de guardar.'));
+        if (authors.length > 1) {
+          var p = document.createElement('div');
+          p.className = 'mt-2 flex flex-wrap items-center gap-2';
+          p.append(text('Otros nombres en el registro (clic para usar como segundo autor):'));
+          authors.slice(1).forEach(function (au) {
+            var b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'rounded-full border border-border bg-background px-2.5 py-0.5 text-xs hover:bg-accent cursor-pointer';
+            b.textContent = (au.first ? au.first + ' ' : '') + au.last;
+            b.addEventListener('click', function () { setAuthor(2, au); });
+            p.append(b);
+          });
+          frag2.append(p);
+        }
+        showStatus('ok', frag2);
+      })
+      .catch(function () { showStatus('error', text('Error al buscar el ISBN. Intenta de nuevo.')); })
+      .finally(function () {
+        searchBtn.disabled = false;
+        searchBtn.innerHTML = label;
+      });
   }
+  if (searchBtn) searchBtn.addEventListener('click', runSearch);
+  // Enter en el campo ISBN busca en vez de enviar el formulario
+  isbnInput.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter') { e.preventDefault(); if (searchBtn) runSearch(); }
+  });
 
   // --- Autores: autollenado desde el datalist y hint de "nuevo autor" ---------
   // Las opciones del datalist son "Apellido, Nombre". Al seleccionar una, se
@@ -229,6 +267,7 @@
               isbnInput.value = digits;
               isbnInput.dispatchEvent(new Event('input'));
               stopScanner();
+              if (searchBtn) runSearch(); // escanear ⇒ buscar de una vez
             }
           } catch (e) {
             // NotFoundException en frames sin código: seguir intentando
