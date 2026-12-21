@@ -19,8 +19,112 @@
     {{template "statcard" dict "Href" "/books" "Title" "Total Libros" "Value" .TotalBooks "Icon" "book-open" "Color" "text-blue-600" "Desc" "volúmenes únicos"}}
     {{template "statcard" dict "Href" "/authors" "Title" "Autores" "Value" .TotalAuthors "Icon" "users" "Color" "text-green-600" "Desc" (printf "%s libros/autor" .AvgBooksPerAuthor)}}
     {{template "statcard" dict "Href" "/publishers" "Title" "Editoriales" "Value" .TotalPublishers "Icon" "library-big" "Color" "text-purple-600" "Desc" (printf "%s libros/editorial" .AvgBooksPerPublisher)}}
-    {{template "statcard" dict "Href" "/locations" "Title" "Categorías" "Value" .TotalCategories "Icon" "layout-list" "Color" "text-orange-600" "Desc" "temas diversos"}}
+    {{template "statcard" dict "Href" "/tags" "Title" "Categorías" "Value" .TotalCategories "Icon" "layout-list" "Color" "text-orange-600" "Desc" "temas diversos"}}
   </div>
+
+  {{with $.Stats}}
+  <!-- Actividad: estadísticas por fecha de alta -->
+  <div class="mb-8 space-y-6">
+    <div class="flex flex-wrap items-end justify-between gap-2">
+      <h2 class="text-2xl font-semibold flex items-center gap-2">
+        {{icon "trending-up" "h-6 w-6 text-primary"}}
+        Actividad de la biblioteca
+      </h2>
+      {{if .ImportCount}}
+      <p class="text-xs text-muted-foreground">
+        Las gráficas excluyen la carga inicial de {{.ImportCount}} libros ({{.ImportDate}}).
+      </p>
+      {{end}}
+    </div>
+
+    {{if not .HasData}}
+    <div class="rounded-lg border border-border bg-card p-6 text-sm text-muted-foreground">
+      Aún no hay libros agregados suficientes para mostrar estadísticas.
+    </div>
+    {{else}}
+
+    <!-- Indicadores -->
+    <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4">
+      {{range .KPIs}}
+      {{if .Href}}<a href="{{.Href}}" class="block rounded-lg border border-border bg-card p-4 shadow-sm hover:bg-accent/40 transition-colors">{{else}}<div class="rounded-lg border border-border bg-card p-4 shadow-sm">{{end}}
+        <p class="text-xs font-medium text-muted-foreground">{{.Label}}</p>
+        <p class="mt-1 text-2xl font-bold text-foreground">{{.Value}}</p>
+        <p class="mt-1 text-xs truncate {{if eq .Trend 1}}text-green-600 dark:text-green-400{{else if eq .Trend -1}}text-orange-600 dark:text-orange-400{{else}}text-muted-foreground{{end}}" title="{{.Sub}}">{{.Sub}}</p>
+      {{if .Href}}</a>{{else}}</div>{{end}}
+      {{end}}
+    </div>
+
+    <!-- Libros por mes -->
+    <div class="rounded-lg border border-border bg-card p-6 shadow-sm">
+      <div class="flex flex-wrap items-baseline justify-between gap-2 mb-4">
+        <h3 class="text-lg font-semibold flex items-center gap-2">{{icon "calendar" "h-5 w-5 text-primary"}} Libros agregados por mes</h3>
+        <span class="text-xs text-muted-foreground">últimos 13 meses · la barra tenue es el mes en curso</span>
+      </div>
+      <div class="overflow-x-auto"><div class="min-w-[560px]">{{template "barchart" .Monthly}}</div></div>
+    </div>
+
+    <!-- Crecimiento + categorías -->
+    <div class="grid grid-cols-1 lg:grid-cols-5 gap-6">
+      <div class="lg:col-span-3 rounded-lg border border-border bg-card p-6 shadow-sm">
+        <div class="flex flex-wrap items-baseline justify-between gap-2 mb-4">
+          <h3 class="text-lg font-semibold flex items-center gap-2">{{icon "library" "h-5 w-5 text-primary"}} Crecimiento de la biblioteca</h3>
+          <span class="text-xs text-muted-foreground">total de libros al cierre de cada mes</span>
+        </div>
+        <div class="overflow-x-auto"><div class="min-w-[420px]">{{template "linechart" .Growth}}</div></div>
+      </div>
+      <div class="lg:col-span-2 rounded-lg border border-border bg-card p-6 shadow-sm">
+        <div class="mb-4">
+          <h3 class="text-lg font-semibold flex items-center gap-2">{{icon "layout-list" "h-5 w-5 text-primary"}} Qué has agregado</h3>
+          <span class="text-xs text-muted-foreground">categorías de los libros del último año</span>
+        </div>
+        {{if .Categories}}
+        <div class="space-y-3">
+          {{range .Categories}}
+          <a href="/books?categorySlug={{.Slug}}" class="block group">
+            <div class="flex items-center justify-between text-sm mb-1">
+              <span class="font-medium truncate group-hover:text-primary transition-colors">{{.Name}}</span>
+              <span class="text-muted-foreground ml-2 shrink-0">{{.Count}} · {{printf "%.0f" .Percent}}%</span>
+            </div>
+            <div class="w-full bg-muted rounded-full h-2">
+              <div class="bg-primary/80 group-hover:bg-primary h-2 rounded-full transition-colors" style="width: {{printf "%.1f" .Percent}}%"></div>
+            </div>
+          </a>
+          {{end}}
+        </div>
+        {{else}}
+        <p class="text-sm text-muted-foreground">Sin libros agregados en el último año.</p>
+        {{end}}
+      </div>
+    </div>
+
+    <!-- Calendario -->
+    <div class="rounded-lg border border-border bg-card p-6 shadow-sm">
+      <div class="flex flex-wrap items-baseline justify-between gap-2 mb-4">
+        <h3 class="text-lg font-semibold flex items-center gap-2">{{icon "calendar" "h-5 w-5 text-primary"}} Calendario de actividad</h3>
+        <span class="text-xs text-muted-foreground">
+          {{.Heatmap.Total}} libros en {{.Heatmap.ActiveDays}} días del último año{{with .Heatmap.BestDay}} · récord: {{.}}{{end}}
+        </span>
+      </div>
+      <div class="overflow-x-auto"><div class="min-w-[700px]">{{template "heatmap" .Heatmap}}</div></div>
+      <div class="mt-3 flex justify-end">{{template "heatlegend"}}</div>
+    </div>
+
+    <!-- Cuándo -->
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+      <div class="rounded-lg border border-border bg-card p-6 shadow-sm">
+        <h3 class="text-lg font-semibold">Por día de la semana</h3>
+        <p class="text-xs text-muted-foreground mb-4">último año{{with .TopWeekday}} · agregas más los {{.}}{{end}}</p>
+        {{template "barchart" .Weekday}}
+      </div>
+      <div class="rounded-lg border border-border bg-card p-6 shadow-sm">
+        <h3 class="text-lg font-semibold">Por hora del día</h3>
+        <p class="text-xs text-muted-foreground mb-4">último año, hora local{{with .TopHour}} · pico entre {{.}}{{end}}</p>
+        {{template "barchart" .Hours}}
+      </div>
+    </div>
+    {{end}}
+  </div>
+  {{end}}
 
   <!-- Adquisiciones recientes -->
   <div class="rounded-lg border border-border bg-card text-card-foreground shadow-sm">

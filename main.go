@@ -14,6 +14,8 @@ import (
 	"github.com/alexedwards/scs/v2"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"golang.org/x/crypto/bcrypt"
+
+	_ "time/tzdata" // zonas horarias embebidas: no depender del sistema
 )
 
 type application struct {
@@ -23,6 +25,8 @@ type application struct {
 	limiter       loginLimiter
 	secureCookies bool
 	assetVersion  string
+	isbnCache     isbnCache
+	location      *time.Location // zona horaria para estadísticas por fecha
 }
 
 func main() {
@@ -95,6 +99,14 @@ func main() {
 		secureCookies: secureCookies,
 		assetVersion:  computeAssetVersion(),
 	}
+
+	tzName := envOr("APP_TIMEZONE", "America/Mexico_City")
+	loc, err := time.LoadLocation(tzName)
+	if err != nil {
+		logger.Error("APP_TIMEZONE inválida", "tz", tzName, "err", err)
+		os.Exit(1)
+	}
+	app.location = loc
 
 	srv := &http.Server{
 		Addr:         *addr,

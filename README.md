@@ -47,8 +47,9 @@ DB_PASSWORD=...
 #   ./qumran -hashpw 'tu-contraseña'
 ADMIN_PASSWORD_HASH='$2b$12$...'
 
-# API de Google Books (búsqueda por ISBN en el formulario de alta)
-GOOGLE_BOOKS_API_KEY=...
+# Zona horaria para las estadísticas por fecha del dashboard
+# (opcional; por defecto America/Mexico_City)
+# APP_TIMEZONE=America/Mexico_City
 
 # Solo para pruebas locales sobre HTTP plano:
 # COOKIE_SECURE=false
